@@ -1,0 +1,16 @@
+# Scheduler (TBD-02, FR-51, UC27): calls the disposal job once a day. Free on GitHub.
+# Add two repository secrets: API_URL (e.g. https://sclfs-api.onrender.com) and JOB_SECRET (same value as on Render).
+name: Daily disposal job
+on:
+  schedule:
+    - cron: '0 2 * * *'   # 02:00 UTC every day
+  workflow_dispatch: {}
+jobs:
+  dispose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the API (retries because the free Render server may be asleep)
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 30 --retry-all-errors --max-time 120 \
+            -X POST "${{ secrets.API_URL }}/api/jobs/dispose" \
+            -H "x-job-secret: ${{ secrets.JOB_SECRET }}"

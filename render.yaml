@@ -1,0 +1,27 @@
+# Optional: "New > Blueprint" on Render reads this. You can also create the service by hand (see README).
+services:
+  - type: web
+    name: sclfs-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install && npx prisma generate && npx prisma db push --skip-generate
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - { key: NODE_VERSION, value: 22 }
+      - { key: DATABASE_URL, sync: false }
+      - { key: DIRECT_URL, sync: false }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: CODE_SECRET, generateValue: true }
+      - { key: JOB_SECRET, generateValue: true }
+      - { key: CLIENT_URL, sync: false }
+      - { key: ALLOWED_EMAIL_DOMAIN, value: giki.edu.pk }
+      - { key: CLOUDINARY_CLOUD_NAME, sync: false }
+      - { key: CLOUDINARY_API_KEY, sync: false }
+      - { key: CLOUDINARY_API_SECRET, sync: false }
+      - { key: SMTP_HOST, value: smtp-relay.brevo.com }
+      - { key: SMTP_PORT, value: 587 }
+      - { key: SMTP_USER, sync: false }
+      - { key: SMTP_PASS, sync: false }
+      - { key: MAIL_FROM, sync: false }

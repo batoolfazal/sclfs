@@ -1,0 +1,317 @@
+// 16 tables = the 16 classes of Diagram 3 in the SRS
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  USER
+  DESK_STAFF
+  ADMIN
+}
+
+enum Affiliation {
+  STUDENT
+  FACULTY
+  STAFF
+}
+
+enum AccountStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+}
+
+enum ItemType {
+  LOST
+  FOUND
+}
+
+enum ItemStatus {
+  OPEN
+  CLAIM_ACCEPTED
+  RETURNED
+  CANCELLED
+  DISPOSED
+  REMOVED
+}
+
+enum CustodyType {
+  WITH_FINDER
+  AT_DESK
+}
+
+enum ClaimStatus {
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum DisputeStatus {
+  OPEN
+  UPHELD
+  DISMISSED
+}
+
+enum FlagReason {
+  PROHIBITED_ITEM
+  SPAM_OR_FAKE
+  PERSONAL_INFO_EXPOSED
+  OTHER
+}
+
+enum FlagStatus {
+  OPEN
+  ACTIONED
+  DISMISSED
+}
+enum NotificationType {
+  MATCH_FOUND
+  CLAIM_SUBMITTED
+  CLAIM_ACCEPTED
+  CLAIM_REJECTED
+  CLAIM_CANCELLED
+  CLAIM_COMPLETED
+  CHAT_MESSAGE
+  ITEM_AT_DESK
+  ITEM_DISPOSED
+  DISPUTE_OPENED
+  DISPUTE_RESOLVED
+  FLAG_RAISED
+}
+
+model User {
+  id               String        @id @default(uuid())
+  fullName         String
+  email            String        @unique
+  universityId     String        @unique
+  affiliation      Affiliation
+  passwordHash     String
+  role             Role          @default(USER)
+  accountStatus    AccountStatus @default(PENDING_VERIFICATION)
+  failedLoginCount Int           @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime      @default(now())
+  deskId           String?
+  desk             Desk?         @relation(fields: [deskId], references: [id])
+
+  items         Item[]
+  claims        Claim[]        @relation("claimant")
+  notifications Notification[]
+  messages      ChatMessage[]
+  flags         ListingFlag[]
+  auditLogs     AuditLog[]
+}
+
+model Desk {
+  id           String  @id @default(uuid())
+  name         String  @unique
+  openingHours String  @default("")
+  isActive     Boolean @default(true)
+  staff        User[]
+  items        Item[]
+}
+
+model Category {
+  id       String  @id @default(uuid())
+  name     String  @unique
+  isActive Boolean @default(true)
+  items    Item[]
+}
+
+model Location {
+  id       String  @id @default(uuid())
+  name     String  @unique
+  zone     String  @default("")
+  isActive Boolean @default(true)
+  items    Item[]
+}
+
+model Item {
+  id             String       @id @default(uuid())
+  type           ItemType
+  title          String
+  description    String
+  locationDetail String       @default("")
+  eventDate      DateTime     @db.Date
+  status         ItemStatus   @default(OPEN)
+  custody        CustodyType?
+  shelfLabel     String?
+  deskReceivedAt DateTime?
+  keywords       String[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  reporterId String
+  reporter   User     @relation(fields: [reporterId], references: [id])
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+  locationId String
+  location   Location @relation(fields: [locationId], references: [id])
+  deskId     String?
+  desk       Desk?    @relation(fields: [deskId], references: [id])
+
+  images         ItemImage[]
+  questions      VerificationQuestion[]
+  claimsOnFound  Claim[]          @relation("foundItem")
+  claimsAsLost   Claim[]          @relation("lostItem")
+  matchesAsLost  SuggestedMatch[] @relation("matchLost")
+  matchesAsFound SuggestedMatch[] @relation("matchFound")
+  flags          ListingFlag[]
+
+  @@index([status, type])
+  @@index([reporterId])
+}
+
+model ItemImage {
+  id        String @id @default(uuid())
+  url       String
+  publicId  String
+  sortOrder Int    @default(0)
+  itemId    String
+  item      Item   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+}
+
+model VerificationQuestion {
+  id             String        @id @default(uuid())
+  questionText   String
+  expectedAnswer String
+  sortOrder      Int           @default(0)
+  itemId         String
+  item           Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  answers        ClaimAnswer[]
+}
+
+model Claim {
+  id                 String      @id @default(uuid())
+  status             ClaimStatus @default(SUBMITTED)
+  rejectionReason    String?
+  decidedAt          DateTime?
+  handoverCodeHash   String?
+  failedCodeAttempts Int         @default(0)
+  codeWindowStart    DateTime?
+  codeLockedUntil    DateTime?
+  idVerified         Boolean     @default(false)
+  completedAt        DateTime?
+  createdAt          DateTime    @default(now())
+
+  foundItemId   String
+  foundItem     Item    @relation("foundItem", fields: [foundItemId], references: [id])
+  lostItemId    String?
+  lostItem      Item?   @relation("lostItem", fields: [lostItemId], references: [id])
+  claimantId    String
+  claimant      User    @relation("claimant", fields: [claimantId], references: [id])
+  decidedById   String?
+  completedById String?
+
+  answers ClaimAnswer[]
+  thread  ChatThread?
+  dispute DisputeTicket?
+
+  @@index([foundItemId])
+  @@index([claimantId])
+}
+
+model ClaimAnswer {
+  id         String               @id @default(uuid())
+  answerText String
+  claimId    String
+  claim      Claim                @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  questionId String
+  question   VerificationQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([claimId, questionId])
+}
+
+model ChatThread {
+  id            String        @id @default(uuid())
+  isReadOnly    Boolean       @default(false)
+  readOnlySince DateTime?
+  claimId       String        @unique
+  claim         Claim         @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  messages      ChatMessage[]
+}
+
+model ChatMessage {
+  id       String     @id @default(uuid())
+  body     String
+  sentAt   DateTime   @default(now())
+  threadId String
+  thread   ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId String
+  sender   User       @relation(fields: [senderId], references: [id])
+
+  @@index([threadId, sentAt])
+}
+
+model SuggestedMatch {
+  id          String   @id @default(uuid())
+  score       Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  lostItemId  String
+  lostItem    Item     @relation("matchLost", fields: [lostItemId], references: [id], onDelete: Cascade)
+  foundItemId String
+  foundItem   Item     @relation("matchFound", fields: [foundItemId], references: [id], onDelete: Cascade)
+
+  @@unique([lostItemId, foundItemId])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  type      NotificationType
+  message   String
+  linkPath  String           @default("")
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model ListingFlag {
+  id           String     @id @default(uuid())
+  reason       FlagReason
+  details      String     @default("")
+  status       FlagStatus @default(OPEN)
+  createdAt    DateTime   @default(now())
+  resolvedAt   DateTime?
+  resolvedById String?
+  itemId       String
+  item         Item       @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  flaggedById  String
+  flaggedBy    User       @relation(fields: [flaggedById], references: [id])
+}
+
+model DisputeTicket {
+  id             String        @id @default(uuid())
+  reason         String
+  status         DisputeStatus @default(OPEN)
+  resolutionNote String?
+  createdAt      DateTime      @default(now())
+  resolvedAt     DateTime?
+  resolvedById   String?
+  claimId        String        @unique
+  claim          Claim         @relation(fields: [claimId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  action     String
+  entityType String
+  entityId   String
+  details    Json?
+  createdAt  DateTime @default(now())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+
+  @@index([createdAt])
+}
