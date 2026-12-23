@@ -29,7 +29,7 @@ export default function Desk() {
       <div className="row"><input className="grow" placeholder="Search found items by title or ID" value={q} onChange={(e) => setQ(e.target.value)} /><button onClick={search}>Search</button></div>
       {incoming?.map((i) => (
         <div key={i.id} className="card row">
-          <div className="grow"><strong>{i.title}</strong><div className="muted">{i.category.name} · ID {i.id.slice(0, 8)}</div></div>
+          <div className="grow"><strong>{i.title}</strong><div className="muted">{i.category.name} | ID {i.id.slice(0, 8)}</div></div>
           <input placeholder="Shelf label" style={{ width: 130 }} value={shelf[i.id] || ''} onChange={(e) => setShelf({ ...shelf, [i.id]: e.target.value })} />
           <button onClick={() => act.run(async () => { await api(`/desk/items/${i.id}/receive`, { method: 'POST', body: { shelfLabel: shelf[i.id] } }); setIncoming(incoming.filter((x) => x.id !== i.id)); refresh(); }, 'Item logged at the desk.')}>Receive</button>
         </div>
@@ -42,7 +42,7 @@ export default function Desk() {
         {claims.data?.claims.map((c) => (
           <div key={c.id} className="card">
             <div className="row"><strong className="grow">{c.foundItem.title} (shelf {c.foundItem.shelfLabel})</strong><Pill v={c.status} /></div>
-            <p>Claimant: <strong>{c.claimant.fullName}</strong> · ID {c.claimant.universityId}</p>
+            <p>Claimant: <strong>{c.claimant.fullName}</strong> | ID {c.claimant.universityId}</p>
             {c.status === 'SUBMITTED' ? <Link className="btn" to={`/claims/${c.id}`}>Review answers</Link> : (
               <>
                 <p className="muted">Check the ID card against the name and ID above, ask for the 6-digit code, then confirm.</p>

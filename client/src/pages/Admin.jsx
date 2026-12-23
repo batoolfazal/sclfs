@@ -82,7 +82,13 @@ function Desks() {
   const act = useAction();
   const [name, setName] = useState('');
   const [hours, setHours] = useState('');
+  const [editing, setEditing] = useState(null);
   if (desks.loading || desks.error) return <Loading loading={desks.loading} error={desks.error} />;
+  const save = (id) => act.run(async () => {
+    await api(`/admin/desks/${id}`, { method: 'PATCH', body: { name: editing.name, openingHours: editing.openingHours } });
+    setEditing(null);
+    desks.reload();
+  });
   return (
     <>
       <Msg>{act.error}</Msg>
@@ -93,8 +99,17 @@ function Desks() {
       </div>
       {desks.data.desks.map((d) => (
         <div key={d.id} className="card">
-          <div className="row"><strong className="grow">{d.name}</strong><span className="muted">{d.openingHours}</span><Pill v={d.isActive ? 'OPEN' : 'REMOVED'} />
-            <button className="sec" onClick={() => act.run(async () => { await api(`/admin/desks/${d.id}`, { method: 'PATCH', body: { isActive: !d.isActive } }); desks.reload(); })}>{d.isActive ? 'Deactivate' : 'Activate'}</button></div>
+          {editing?.id === d.id ? (
+            <>
+              <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="Desk name" />
+              <input value={editing.openingHours} onChange={(e) => setEditing({ ...editing, openingHours: e.target.value })} placeholder="Opening hours" />
+              <p className="row"><button disabled={act.busy} onClick={() => save(d.id)}>Save</button><button className="sec" onClick={() => setEditing(null)}>Cancel</button></p>
+            </>
+          ) : (
+            <div className="row"><strong className="grow">{d.name}</strong><span className="muted">{d.openingHours}</span><Pill v={d.isActive ? 'OPEN' : 'REMOVED'} />
+              <button className="sec" onClick={() => setEditing({ id: d.id, name: d.name, openingHours: d.openingHours })}>Edit</button>
+              <button className="sec" onClick={() => act.run(async () => { await api(`/admin/desks/${d.id}`, { method: 'PATCH', body: { isActive: !d.isActive } }); desks.reload(); })}>{d.isActive ? 'Deactivate' : 'Activate'}</button></div>
+          )}
           <div className="muted">Staff: {d.staff.length ? d.staff.map((s) => s.fullName).join(', ') : 'none (assign in Users)'}</div>
         </div>
       ))}
@@ -107,15 +122,26 @@ function NameList({ path, label }) {
   const { data, error, loading, reload } = useLoad(`/admin/${path}`);
   const act = useAction();
   const [name, setName] = useState('');
+  const [editing, setEditing] = useState(null);
   if (loading || error) return <Loading loading={loading} error={error} />;
+  const save = (id) => act.run(async () => {
+    await api(`/admin/${path}/${id}`, { method: 'PATCH', body: { name: editing.name } });
+    setEditing(null);
+    reload();
+  });
   return (
     <>
       <Msg>{act.error}</Msg>
       <div className="card row"><input className="grow" placeholder={`New ${label.toLowerCase()}`} value={name} onChange={(e) => setName(e.target.value)} />
         <button onClick={() => act.run(async () => { await api(`/admin/${path}`, { method: 'POST', body: { name } }); setName(''); reload(); })}>Add</button></div>
       {data.list.map((x) => (
-        <div key={x.id} className="card row"><span className="grow">{x.name}</span><Pill v={x.isActive ? 'OPEN' : 'REMOVED'} />
-          <button className="sec" onClick={() => act.run(async () => { await api(`/admin/${path}/${x.id}`, { method: 'PATCH', body: { isActive: !x.isActive } }); reload(); })}>{x.isActive ? 'Hide' : 'Show'}</button></div>
+        <div key={x.id} className="card row">
+          {editing?.id === x.id ? (
+            <><input className="grow" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder={`${label} name`} /><button disabled={act.busy} onClick={() => save(x.id)}>Save</button><button className="sec" onClick={() => setEditing(null)}>Cancel</button></>
+          ) : (
+            <><span className="grow">{x.name}</span><Pill v={x.isActive ? 'OPEN' : 'REMOVED'} /><button className="sec" onClick={() => setEditing({ id: x.id, name: x.name })}>Edit</button><button className="sec" onClick={() => act.run(async () => { await api(`/admin/${path}/${x.id}`, { method: 'PATCH', body: { isActive: !x.isActive } }); reload(); })}>{x.isActive ? 'Hide' : 'Show'}</button></>
+          )}
+        </div>
       ))}
     </>
   );
@@ -136,7 +162,7 @@ function Users() {
       <Loading loading={loading} error={error}>
         {data?.users.map((u) => (
           <div key={u.id} className="card">
-            <div className="row"><strong className="grow">{u.fullName}</strong><span className="muted">{u.email} · {u.universityId}</span><Pill v={u.accountStatus === 'ACTIVE' ? 'OPEN' : 'REMOVED'} /></div>
+            <div className="row"><strong className="grow">{u.fullName}</strong><span className="muted">{u.email} | {u.universityId}</span><Pill v={u.accountStatus === 'ACTIVE' ? 'OPEN' : 'REMOVED'} /></div>
             <div className="row" style={{ marginTop: 8 }}>
               <select value={u.role} onChange={(e) => patch(u.id, { role: e.target.value })}><option value="USER">User</option><option value="DESK_STAFF">Desk Personnel</option><option value="ADMIN">Administrator</option></select>
               <select value={u.deskId || ''} onChange={(e) => patch(u.id, { deskId: e.target.value })}><option value="">No desk</option>{desks.data?.desks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>

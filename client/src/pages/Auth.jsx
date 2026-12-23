@@ -32,7 +32,7 @@ export function Login() {
         <Field label="Password" name="password" type="password" {...fieldProps} />
         <p><button disabled={f.busy}>Log in</button></p>
       </form>
-      <p className="muted"><Link to="/forgot">Forgot password?</Link> · <Link to="/register">Create an account</Link></p>
+      <p className="muted"><Link to="/forgot">Forgot password?</Link> | <Link to="/register">Create an account</Link></p>
     </div>
   );
 }

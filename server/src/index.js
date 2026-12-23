@@ -4,6 +4,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { HttpError } from './lib/util.js';
+import { runMatchingForOpenItems } from './lib/matching.js';
 import auth from './routes/auth.js';
 import meta from './routes/meta.js';
 import items from './routes/items.js';
@@ -49,3 +50,8 @@ app.use((err, _req, res, _next) => {
 
 const port = Number(process.env.PORT || 4000);
 app.listen(port, () => console.log(`SCLFS API listening on ${port}`));
+
+// FR-26: let the API start serving while existing OPEN listings are re-matched.
+setImmediate(() => {
+  runMatchingForOpenItems().catch((e) => console.error('Startup matching failed:', e.message));
+});

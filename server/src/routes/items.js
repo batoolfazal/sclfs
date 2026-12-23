@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { v2 as cloudinary } from 'cloudinary';
 import { prisma } from '../lib/db.js';
-import { wrap, bad, forbidden, notFound, conflict, HttpError, str, extractKeywords, toDateOnly } from '../lib/util.js';
+import { wrap, bad, forbidden, notFound, conflict, HttpError, str, redact, extractKeywords, toDateOnly } from '../lib/util.js';
 import { requireAuth } from '../lib/auth.js';
 import { audit } from '../lib/audit.js';
 import { notify } from '../lib/notify.js';
@@ -37,12 +37,18 @@ const card = {
   category: { select: { name: true } }, location: { select: { name: true } },
   images: { select: { url: true }, orderBy: { sortOrder: 'asc' }, take: 1 },
 };
-const asCard = (i, uid) => ({ ...i, reporterId: undefined, isMine: i.reporterId === uid });
+const asCard = (i, uid) => ({
+  ...i,
+  title: redact(i.title),
+  ...(i.description === undefined ? {} : { description: redact(i.description) }),
+  reporterId: undefined,
+  isMine: i.reporterId === uid,
+});
 
 // FR-11..FR-14 validation. Returns { field: message }.
 async function validateItem(b, { creating }) {
   const f = {};
-  const title = str(b.title), description = str(b.description);
+  const title = redact(str(b.title)), description = redact(str(b.description));
   if (creating && !['LOST', 'FOUND'].includes(b.type)) f.type = 'Choose lost or found';
   if (title.length < 5 || title.length > 100) f.title = 'Title must be 5 to 100 characters';
   if (!description) f.description = 'Add a description';
@@ -71,7 +77,7 @@ r.post('/', wrap(async (req, res) => {
   }
   if (Object.keys(f).length) throw bad('Please fix the highlighted fields', f);
 
-  const title = str(b.title), description = str(b.description);
+  const title = redact(str(b.title)), description = redact(str(b.description));
   const item = await prisma.$transaction(async (tx) => {
     const created = await tx.item.create({
       data: {
@@ -136,7 +142,8 @@ r.get('/dashboard/me', wrap(async (req, res) => {
   res.json({
     items: items.map((i) => asCard(i, uid)),
     claims: claims.map((c) => ({
-      id: c.id, status: c.status, rejectionReason: c.rejectionReason, decidedAt: c.decidedAt, foundItem: c.foundItem, threadId: c.thread?.id || null, disputeStatus: c.dispute?.status || null,
+      id: c.id, status: c.status, rejectionReason: c.rejectionReason, decidedAt: c.decidedAt,
+      foundItem: { ...c.foundItem, title: redact(c.foundItem.title) }, threadId: c.thread?.id || null, disputeStatus: c.dispute?.status || null,
       handoverCode: c.status === 'ACCEPTED' ? deriveCode(c) : null, // FR-25: shown here only, never e-mailed
     })),
     matches: matches.map((m) => {
@@ -144,7 +151,7 @@ r.get('/dashboard/me', wrap(async (req, res) => {
       const other = mine === m.lostItem ? m.foundItem : m.lostItem;
       return { id: m.id, score: m.score, mine: asCard(mine, uid), other: asCard(other, uid) };
     }),
-    toReview: toReview.map((c) => ({ id: c.id, status: c.status, foundItem: c.foundItem, createdAt: c.createdAt })),
+    toReview: toReview.map((c) => ({ id: c.id, status: c.status, foundItem: { ...c.foundItem, title: redact(c.foundItem.title) }, createdAt: c.createdAt })),
   });
 }));
 
@@ -165,8 +172,8 @@ r.get('/:id', wrap(async (req, res) => {
   const myLostItems = item.type === 'FOUND' && !mine
     ? await prisma.item.findMany({ where: { reporterId: req.user.id, type: 'LOST', status: 'OPEN' }, select: { id: true, title: true } }) : [];
   res.json({
-    item: { ...item, reporterId: undefined, deskId: undefined, questions: item.type === 'FOUND' ? item.questions : [] },
-    isMine: mine, myClaim, myLostItems, canReview: isHolder(req.user, item),
+    item: { ...item, title: redact(item.title), description: redact(item.description), reporterId: undefined, deskId: undefined, questions: item.type === 'FOUND' ? item.questions : [] },
+    isMine: mine, myClaim, myLostItems: myLostItems.map((lost) => ({ ...lost, title: redact(lost.title) })), canReview: isHolder(req.user, item),
   });
 }));
 
@@ -179,7 +186,7 @@ r.patch('/:id', wrap(async (req, res) => {
   const merged = { ...item, ...req.body };
   const f = await validateItem({ ...merged, eventDate: merged.eventDate }, { creating: false });
   if (Object.keys(f).length) throw bad('Please fix the highlighted fields', f);
-  const title = str(merged.title), description = str(merged.description);
+  const title = redact(str(merged.title)), description = redact(str(merged.description));
   await prisma.$transaction(async (tx) => {
     await tx.item.update({
       where: { id: item.id },

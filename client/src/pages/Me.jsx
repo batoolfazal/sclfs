@@ -53,7 +53,7 @@ export function Dashboard() {
         </div>
       ))}
 
-      <h2>Suggested matches</h2>
+      <div className="row"><h2 className="grow">Suggested matches</h2><button className="sec" onClick={reload}>Refresh</button></div>
       {data.matches.length === 0 && <p className="muted">No suggested matches yet. We will notify you when one appears.</p>}
       {data.matches.map((m) => (
         <div key={m.id} className="card">

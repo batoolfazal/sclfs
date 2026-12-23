@@ -24,7 +24,13 @@ export async function runMatching(itemId) {
       if (existing) {
         await prisma.suggestedMatch.update({ where, data: { score } });
       } else {
-        await prisma.suggestedMatch.create({ data: { lostItemId: lost.id, foundItemId: found.id, score } });
+        try {
+          await prisma.suggestedMatch.create({ data: { lostItemId: lost.id, foundItemId: found.id, score } });
+        } catch (e) {
+          // Another matching pass may have created this unique pair first.
+          if (e.code === 'P2002') continue;
+          throw e;
+        }
         await notify(lost.reporterId, 'MATCH_FOUND', `Possible match for your lost item "${lost.title}"`, `/items/${found.id}`);
         await notify(found.reporterId, 'MATCH_FOUND', `Possible owner for the item you found: "${found.title}"`, `/items/${lost.id}`);
       }
@@ -32,4 +38,10 @@ export async function runMatching(itemId) {
   } catch (e) {
     console.error('Matching failed:', e.message);
   }
+}
+
+// FR-26: rebuild matches for existing OPEN listings without delaying server startup.
+export async function runMatchingForOpenItems() {
+  const items = await prisma.item.findMany({ where: { status: 'OPEN' }, select: { id: true } });
+  await Promise.all(items.map(({ id }) => runMatching(id)));
 }

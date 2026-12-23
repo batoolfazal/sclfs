@@ -54,7 +54,7 @@ export function ItemCard({ item }) {
       {item.images?.[0] ? <img src={item.images[0].url} alt="" /> : <div className="thumb" />}
       <div><Pill v={item.type} /><Pill v={item.status} />{item.custody === 'AT_DESK' && <span className="pill">At desk</span>}</div>
       <strong>{item.title}</strong>
-      <div className="muted">{item.category?.name} · {item.location?.name} · {day(item.eventDate)}</div>
+      <div className="muted">{item.category?.name} | {item.location?.name} | {day(item.eventDate)}</div>
     </Link>
   );
 }

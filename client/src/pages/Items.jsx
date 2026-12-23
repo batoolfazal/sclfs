@@ -157,7 +157,7 @@ export function ItemDetail() {
       <h1>{item.title}</h1>
       <div className="gallery">{item.images.map((im) => <img key={im.url} src={im.url} alt="" />)}</div>
       <p>{item.description}</p>
-      <p className="muted">{item.category.name} · {item.location.name}{item.locationDetail ? ` (${item.locationDetail})` : ''} · {day(item.eventDate)}</p>
+      <p className="muted">{item.category.name} | {item.location.name}{item.locationDetail ? ` (${item.locationDetail})` : ''} | {day(item.eventDate)}</p>
       {item.custody === 'AT_DESK' && item.desk && <Msg kind="info">This item is at <strong>{item.desk.name}</strong>{item.desk.openingHours ? ` (${item.desk.openingHours})` : ''}. Bring your ID card and your handover code.</Msg>}
       <Msg>{act.error}</Msg><Msg kind="ok">{act.ok}</Msg>
 
